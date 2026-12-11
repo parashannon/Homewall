@@ -144,6 +144,9 @@ unsigned long run_time_overflow = 0;
 unsigned long rainbowtime = 0;
 int Alexa_Column;  // column from Alexa
 int Alexa_Row;     // row from Alexa
+const int christmasTreeProblem = 12;
+void renderChristmasTree(bool force);
+
 int led_mode = 0; // stores mode 0 - normal 1-rainbow
 int random_mid;
 int max_difficulty;
@@ -303,7 +306,11 @@ void loop() {
     if (command.startsWith(":P")) {
 
       ProblemString = command.substring(2);
+      const bool wasChristmasTree = ProblemNumber == christmasTreeProblem;
       ProblemNumber = ProblemString.toInt();
+      if (wasChristmasTree && ProblemNumber != christmasTreeProblem) {
+        setBlack();
+      }
       if (ProblemNumber == 1 || ProblemNumber == 99) {
         t_LED_drifter_start = millis();
       } else if (ProblemNumber==2){
@@ -384,7 +391,9 @@ void loop() {
     }
   }
 
-  if (led_mode == 1) {
+  if (ProblemNumber == christmasTreeProblem) {
+    renderChristmasTree(false);
+  } else if (led_mode == 1) {
     rainbow_up();
     FastLED.show();
   }
@@ -460,6 +469,64 @@ void rainbow_up() {
 
 }
 
+void renderChristmasTree(bool force) {
+  // Each character is one hold. The first line is row 15.
+  // Y = star, G = branches, R = red ornament, T = trunk.
+  static const char tree[][12] = {
+    ".....Y.....",
+    ".....G.....",
+    "....GRG....",
+    "...GGGGG...",
+    "....GGG....",
+    "...GRGGG...",
+    "..GGGGGRG..",
+    "...GGGGG...",
+    "..GRGGGGG..",
+    ".GGGGGRGGG.",
+    "..GGGGGGG..",
+    ".GGGRGGGGR.",
+    "GGGGGGRGGGG",
+    ".....T.....",
+    ".....T....."
+  };
+
+  static unsigned long lastFrame = 0;
+  const unsigned long now = millis();
+  if (!force && now - lastFrame < 40) {
+    return;
+  }
+  lastFrame = now;
+
+  // Leave the heartbeat pixel under blink_light() control.
+  fill_solid(leds, NUM_LEDS - 1, CRGB::Black);
+  for (int line = 0; line < 15; ++line) {
+    const int row = 15 - line;
+    for (int column = 1; column <= 11; ++column) {
+      switch (tree[line][column - 1]) {
+        case 'Y':
+          setLightToColor(row, column, 255, 205, 0);
+          break;
+        case 'G':
+          setLightToColor(row, column, 0, 95, 0);
+          break;
+        case 'R': {
+          // Stagger the ornaments across a seven-second brightness cycle.
+          const unsigned long twinklePeriodMs = 7000;
+          const uint8_t phase = (now % twinklePeriodMs) * 256 / twinklePeriodMs
+                                + line * 37 + column * 19;
+          const uint8_t red = 24 + scale8(sin8(phase), 231);
+          setLightToColor(row, column, red, 0, 0);
+          break;
+        }
+        case 'T':
+          setLightToColor(row, column, 65, 24, 0);
+          break;
+      }
+    }
+  }
+  FastLED.show();
+}
+
 // turn on a problem from the problem library
 void setProblem(bool verbose) {
 
@@ -476,7 +543,11 @@ void setProblem(bool verbose) {
 
 
 
-  if (ProblemNumber > 0 && ProblemNumber < 100 ) {
+  if (ProblemNumber == christmasTreeProblem) {
+    led_mode = 0;
+    renderChristmasTree(true);
+    problem.setBrightness(ProblemNumber);
+  } else if (ProblemNumber > 0 && ProblemNumber < 100 ) {
     led_mode = 0;
     for (int iLED = 0; iLED < NUM_LEDS; iLED = iLED + 1) {
       leds[iLED] = CRGB::Black;
